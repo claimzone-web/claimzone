@@ -203,7 +203,7 @@
     </div>
     <aside id="rank">
       <div id="rankHead">🏆 랭킹 TOP 50</div>
-      <div id="rankNote">지금은 이 기기에만 저장돼요 (서버 연결 전)</div>
+      <div id="rankNote">랭킹을 불러오는 중...</div>
       <div id="rankList"></div>
     </aside>
   </div>
@@ -276,6 +276,7 @@ const nickInput = document.getElementById('nickInput');
 const countrySel = document.getElementById('countrySel');
 const regErr = document.getElementById('regErr');
 const rankList = document.getElementById('rankList');
+const rankNote = document.getElementById('rankNote');
 
 // ===================== 상태 =====================
 let COLS, ROWS, CELL, STEP_MS, ENEMY_SPEED, ENEMY_COUNT;
@@ -619,13 +620,14 @@ const NICK_MSG = {
   blocked: '사용할 수 없는 닉네임이에요.'
 };
 
-// ===================== 랭킹 (지금은 이 기기에만 저장 / 나중에 서버로 교체) =====================
-// 같은 모양의 함수(load / qualifies / expectedRank / submit)만 서버용으로 바꿔 끼우면 돼요.
+// ===================== 랭킹 (Supabase 서버 / 서버를 못 쓸 때만 이 기기 저장) =====================
 function getUid() {
   let id = '';
   try { id = localStorage.getItem('tt_uid') || ''; } catch (e) {}
   if (!id) {
-    id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    id = (window.crypto && typeof crypto.randomUUID === 'function')
+      ? crypto.randomUUID()
+      : 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
     try { localStorage.setItem('tt_uid', id); } catch (e) {}
   }
   return id;
@@ -654,15 +656,54 @@ function defaultCountry() {
   return 'KR';
 }
 
+// 서버 호출에는 시간 제한을 둬요 (응답이 없어도 게임이 멈추지 않게)
+function withTimeout(p, ms) {
+  return Promise.race([
+    p,
+    new Promise(function (_, reject) { setTimeout(function () { reject(new Error('timeout')); }, ms); })
+  ]);
+}
+
 const RankStore = {
   MAX: 50,
-  board: [],
+  board: [],          // 화면에 보이는 TOP 50: { n, c, s, l, mine }
+  status: 'loading',  // 'loading' | 'online' | 'offline'
+  lastLoad: 0,
+  local: [],          // 서버를 못 쓸 때만 쓰는 이 기기 저장 랭킹
 
-  load: function () {
+  noteText: function () {
+    if (this.status === 'online') return '전 세계 랭킹 · TOP 50만 보관돼요';
+    if (this.status === 'offline') return '서버에 연결하지 못해 이 기기에만 저장돼요';
+    return '랭킹을 불러오는 중...';
+  },
+
+  // 서버에서 TOP 50을 받아와요. 실패하면 이 기기 저장 랭킹을 대신 보여줘요.
+  load: async function () {
+    this.lastLoad = Date.now();
+    if (supabaseClient) {
+      try {
+        const res = await withTimeout(supabaseClient.rpc('get_top50', { p_id: UID }), 8000);
+        if (res.error) throw res.error;
+        this.board = (res.data || []).map(function (r) {
+          return { n: String(r.nick), c: COUNTRY_NAME[r.country] ? r.country : 'XX', s: Number(r.score), l: Number(r.level), mine: !!r.mine };
+        });
+        this.status = 'online';
+        rankNote.textContent = this.noteText();
+        return;
+      } catch (e) {
+        if (this.status === 'online') return;   // 이미 받아온 랭킹이 있으면 그대로 보여줘요
+      }
+    }
+    this.loadLocal();
+    this.status = 'offline';
+    rankNote.textContent = this.noteText();
+  },
+
+  loadLocal: function () {
     let arr = [];
     try { arr = JSON.parse(localStorage.getItem('tt_board') || '[]'); } catch (e) {}
     if (!Array.isArray(arr)) arr = [];
-    this.board = arr
+    this.local = arr
       .filter(function (e) {
         return e && typeof e.id === 'string' && typeof e.n === 'string' && typeof e.s === 'number' && isFinite(e.s) && e.s > 0;
       })
@@ -674,55 +715,77 @@ const RankStore = {
       })
       .sort(function (a, b) { return b.s - a.s || a.t - b.t; })
       .slice(0, this.MAX);
+    this.syncFromLocal();
   },
 
-  save: function () {
-    try { localStorage.setItem('tt_board', JSON.stringify(this.board)); } catch (e) {}
+  syncFromLocal: function () {
+    this.board = this.local.map(function (e) { return { n: e.n, c: e.c, s: e.s, l: e.l, mine: e.id === UID }; });
   },
 
-  // 이 점수로 TOP 50에 들 수 있는지 (내 기존 기록보다 높아야 하고, 꽉 찼으면 50위보다 높아야 해요)
-  qualifies: function (score, id) {
+  // 이 점수로 TOP 50에 들 수 있어 보이는지 (최종 판단은 서버가 해요)
+  qualifies: function (score) {
     if (!(score > 0)) return false;
-    const own = this.board.find(function (e) { return e.id === id; });
+    const own = this.board.find(function (e) { return e.mine; });
     if (own) return score > own.s;
     if (this.board.length < this.MAX) return true;
     return score > this.board[this.board.length - 1].s;
   },
 
   expectedRank: function (score) {
-    return 1 + this.board.filter(function (e) { return e.id !== UID && e.s >= score; }).length;
+    return 1 + this.board.filter(function (e) { return !e.mine && e.s >= score; }).length;
   },
 
-  // 등록: 사람당 최고 기록 1개만 남기고, 50위 밖은 바로 삭제해요. rank는 0부터 (0 = 1위)
-  submit: function (entry) {
-    const i = this.board.findIndex(function (e) { return e.id === entry.id; });
-    if (i >= 0) {
-      if (entry.s <= this.board[i].s) return { ok: false, rank: i };
-      this.board.splice(i, 1);
+  // 등록: 서버가 검사하고, 사람당 최고 기록 1개만 남기고, 51위 이하는 삭제해요.
+  // 돌려주는 값: { ok: true, rank: 1부터 } 또는 { ok: false, error: '...' }
+  submit: async function (entry) {
+    if (!supabaseClient) return this.submitLocal(entry);
+    let res;
+    try {
+      res = await withTimeout(supabaseClient.rpc('submit_score', {
+        p_id: UID, p_nick: entry.n, p_country: entry.c, p_score: entry.s, p_level: entry.l
+      }), 10000);
+    } catch (e) {
+      return { ok: false, error: 'network' };
     }
-    this.board.push(entry);
-    this.board.sort(function (a, b) { return b.s - a.s || a.t - b.t; });   // 같은 점수면 먼저 한 사람이 위
-    this.board = this.board.slice(0, this.MAX);                              // 51위 이하는 삭제
-    const rank = this.board.indexOf(entry);
-    this.save();
-    return { ok: rank >= 0, rank: rank };
+    if (res.error) return { ok: false, error: 'network' };
+    const d = res.data || {};
+    if (d.ok) {
+      await this.load();                       // 등록 결과가 반영된 랭킹을 다시 받아와요
+      return { ok: true, rank: d.rank };
+    }
+    return { ok: false, error: d.error || 'unknown' };
+  },
+
+  submitLocal: function (entry) {
+    const i = this.local.findIndex(function (e) { return e.id === entry.id; });
+    if (i >= 0) {
+      if (entry.s <= this.local[i].s) return { ok: false, error: 'not_higher' };
+      this.local.splice(i, 1);
+    }
+    this.local.push(entry);
+    this.local.sort(function (a, b) { return b.s - a.s || a.t - b.t; });   // 같은 점수면 먼저 한 사람이 위
+    this.local = this.local.slice(0, this.MAX);
+    const rank = this.local.indexOf(entry);
+    try { localStorage.setItem('tt_board', JSON.stringify(this.local)); } catch (e) {}
+    this.syncFromLocal();
+    return rank >= 0 ? { ok: true, rank: rank + 1 } : { ok: false, error: 'not_in_top50' };
   }
 };
 
-function renderBoard(highlightId) {
+function renderBoard(scrollToMine) {
   rankList.textContent = '';
   const list = RankStore.board;
   if (!list.length) {
     const d = document.createElement('div');
     d.className = 'rempty';
-    d.textContent = '아직 기록이 없어요. 첫 번째 주인공이 되어보세요!';
+    d.textContent = RankStore.status === 'loading' ? '랭킹을 불러오는 중...' : '아직 기록이 없어요. 첫 번째 주인공이 되어보세요!';
     rankList.appendChild(d);
     return;
   }
   let mine = null;
   list.forEach(function (e, i) {
     const row = document.createElement('div');
-    row.className = 'rrow' + (e.id === highlightId ? ' me' : '');
+    row.className = 'rrow' + (e.mine ? ' me' : '');
     const rk = document.createElement('span');
     rk.className = 'rk' + (i < 3 ? ' r' + (i + 1) : '');
     rk.textContent = String(i + 1);
@@ -747,13 +810,28 @@ function renderBoard(highlightId) {
     row.appendChild(rk);
     row.appendChild(main);
     rankList.appendChild(row);
-    if (e.id === highlightId) mine = row;
+    if (e.mine) mine = row;
   });
-  if (mine) rankList.scrollTop = Math.max(0, mine.offsetTop - rankList.clientHeight / 2);
+  if (scrollToMine && mine) rankList.scrollTop = Math.max(0, mine.offsetTop - rankList.clientHeight / 2);
 }
 
 // ===================== 랭킹 등록 화면 =====================
 let pendingReg = null;
+let submitting = false;
+
+const SERVER_ERR = {
+  blocked: NICK_MSG.blocked,
+  bad_nick: NICK_MSG.chars,
+  bad_country: '국가를 다시 선택해주세요.',
+  bad_id: '등록 정보가 올바르지 않아요. 새로고침 후 다시 시도해주세요.',
+  bad_value: '점수 정보가 올바르지 않아 등록할 수 없어요.',
+  bad_score: '점수가 올바르지 않아 등록할 수 없어요.',
+  not_higher: '이미 더 높은 내 기록이 랭킹에 있어요.',
+  not_in_top50: '아쉽게도 그 사이 TOP 50 밖이 됐어요.',
+  network: '서버에 연결하지 못했어요. 잠시 후 다시 눌러주세요.'
+};
+// 닉네임·국가를 고치거나 다시 누르면 되는 오류 (등록 화면에 그대로 머물러요)
+const RETRY_ERR = { blocked: 1, bad_nick: 1, bad_country: 1, network: 1 };
 
 function showRegister(msg, reached, finalScore) {
   pendingReg = { score: finalScore, level: reached };
@@ -767,34 +845,54 @@ function showRegister(msg, reached, finalScore) {
   regErr.textContent = '';
 }
 
-function submitRegistration() {
-  if (!pendingReg) return;
+async function submitRegistration() {
+  if (!pendingReg || submitting) return;
   const r = NickFilter.check(nickInput.value);
   if (!r.ok) {
     regErr.textContent = NICK_MSG[r.reason];
     return;
   }
   const c = COUNTRY_NAME[countrySel.value] ? countrySel.value : 'XX';
-  const entry = { id: UID, n: r.nick, c: c, s: pendingReg.score, l: pendingReg.level, t: Date.now() };
-  const res = RankStore.submit(entry);
-  saveProfile(r.nick, c);
-  pendingReg = null;
-  renderBoard(UID);
+  const token = pendingReg;
+  const entry = { id: UID, n: r.nick, c: c, s: token.score, l: token.level, t: Date.now() };
+
+  submitting = true;
+  btn1.disabled = true;
+  btn1.textContent = '등록 중...';
+  regErr.textContent = '';
+  let res;
+  try { res = await RankStore.submit(entry); } catch (e) { res = { ok: false, error: 'network' }; }
+  submitting = false;
+  btn1.disabled = false;
+  btn1.textContent = '랭킹에 등록';
+
+  if (pendingReg !== token) { renderBoard(); return; }   // 기다리는 동안 이 화면을 이미 벗어났어요
+
   if (res.ok) {
+    saveProfile(r.nick, c);
+    pendingReg = null;
+    renderBoard(true);
     showOverlay('등록 완료! 🏆',
-      '<b>' + (res.rank + 1) + '위</b> · ' + (flag(c) ? flag(c) + ' ' : '') + COUNTRY_NAME[c] + ' · <b>' + r.nick + '</b><br>' +
+      '<b>' + res.rank + '위</b> · ' + (flag(c) ? flag(c) + ' ' : '') + COUNTRY_NAME[c] + ' · <b>' + r.nick + '</b><br>' +
       '점수 <b>' + entry.s.toLocaleString('ko-KR') + '</b> · ' + entry.l + '단계',
       '1단계부터 다시 시작', startNewGame);
-  } else {
-    showOverlay('등록 안 됨', '이미 더 높은 내 기록이 랭킹에 있어요.', '1단계부터 다시 시작', startNewGame);
+    return;
   }
+  const msg = SERVER_ERR[res.error] || '등록하지 못했어요. 다시 시도해주세요.';
+  if (RETRY_ERR[res.error]) { regErr.textContent = msg; return; }
+  pendingReg = null;
+  renderBoard();
+  showOverlay('등록 안 됨', msg, '1단계부터 다시 시작', startNewGame);
 }
 
 // ===================== 게임 흐름 =====================
 function startNewGame() {
+  pendingReg = null;
   level = 1;
   score = 0;
   startLevel();
+  // 랭킹판을 가끔 새로 불러와요 (20초 안에 다시 시작하면 건너뜀)
+  if (Date.now() - RankStore.lastLoad > 20000) RankStore.load().then(function () { renderBoard(); });
 }
 
 function startLevel() {
@@ -847,7 +945,7 @@ function die(msg) {
 
   const reached = level, finalScore = score;
   const rank = finalScore > 0 ? saveRecord(finalScore, reached) : -1;
-  const canRegister = RankStore.qualifies(finalScore, UID);
+  const canRegister = RankStore.qualifies(finalScore);
   setTimeout(function () {
     if (canRegister) { showRegister(msg, reached, finalScore); return; }
     let html = msg + '<br>도달 단계 <b>' + reached + '</b> · 점수 <b>' + finalScore.toLocaleString('ko-KR') + '</b>';
@@ -1263,9 +1361,9 @@ canvas.addEventListener('touchend', function () { touchStart = null; }, { passiv
 // ===================== 시작 =====================
 level = 1;
 initLevel();
-RankStore.load();
 buildCountrySelect();
 renderBoard();
+RankStore.load().then(function () { renderBoard(); });
 showOverlay(
   'CLAIMZONE',
   '내 땅 밖으로 나가 선을 그리고, 다시 내 땅으로 돌아오면<br>둘러싼 영역이 내 땅이 돼요.<br>' +
