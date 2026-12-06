@@ -108,6 +108,7 @@
     max-width: 1100px;
   }
   #overlay { justify-content: flex-start; overflow-y: auto; }
+  #ovBtns { display: flex; flex-direction: column; align-items: center; }
   #ovBox { margin: auto; display: flex; flex-direction: column; align-items: center; max-width: 100%; }
 
   /* 닉네임 등록 폼 */
@@ -154,6 +155,19 @@
   @media (max-width: 1100px) {
     #rank { width: min(720px, 100%); max-height: 360px; }
   }
+  @media (max-width: 600px) {
+    #overlay { padding: 10px; }
+    #overlay h2 { font-size: 22px; margin-bottom: 6px; }
+    #overlay p { font-size: 13px; line-height: 1.5; margin-bottom: 4px; }
+    .btn { padding: 10px 24px; font-size: 16px; margin-top: 8px; }
+    .btn.second { font-size: 14px; padding: 8px 18px; }
+    #regForm { gap: 6px; margin-top: 2px; }
+    #nickInput, #countrySel { padding: 7px 10px; }
+    #regHelp { display: none; }
+    #regErr { font-size: 12px; min-height: 16px; }
+    .pc { display: none; }
+    #ovBtns { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 0 8px; }
+  }
 </style>
 </head>
 <body>
@@ -180,8 +194,10 @@
             <div id="regErr"></div>
             <div id="regHelp">한글 · 영문 · 숫자만 쓸 수 있어요 (띄어쓰기, 특수문자 불가)</div>
           </div>
-          <button class="btn" id="btn1">시작하기</button>
-          <button class="btn second" id="btn2" style="display:none"></button>
+          <div id="ovBtns">
+            <button class="btn" id="btn1">시작하기</button>
+            <button class="btn second" id="btn2" style="display:none"></button>
+          </div>
         </div>
       </div>
     </div>
@@ -198,10 +214,13 @@
  const SUPABASE_URL = 'https://ulwqsterigxhwjmizugj.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_wq-pCbFb84kqGGb2wSMlag_-qp_BPPK';
 
-const supabaseClient = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_KEY
-);
+// Supabase 라이브러리가 안 불러와져도(광고 차단·네트워크 문제) 게임은 계속 돌아가게 해요
+let supabaseClient = null;
+try {
+  if (window.supabase && typeof window.supabase.createClient === 'function') {
+    supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  }
+} catch (e) { supabaseClient = null; }
 // ===================== 설정 =====================
 const MAX_W = 720;          // 화면 가로 크기(px). 단계가 오르면 칸이 작아지며 맵이 넓어짐
 // 내 속도: 단계가 오를수록 조금씩 빨라져요 (1단계 100ms/칸 → 18단계부터 50ms/칸으로 고정)
@@ -740,7 +759,7 @@ function showRegister(msg, reached, finalScore) {
   pendingReg = { score: finalScore, level: reached };
   const exp = RankStore.expectedRank(finalScore);
   const html = msg + '<br>도달 단계 <b>' + reached + '</b> · 점수 <b>' + finalScore.toLocaleString('ko-KR') + '</b>' +
-    '<br>🎉 랭킹 TOP 50에 들 수 있어요! (예상 <b>' + exp + '위</b>)<br>닉네임과 국가를 정해주세요';
+    '<br>🎉 랭킹 TOP 50에 들 수 있어요! (예상 <b>' + exp + '위</b>)<span class="pc"><br>닉네임과 국가를 정해주세요</span>';
   showOverlay('게임 오버', html, '랭킹에 등록', submitRegistration, '등록 안 하고 다시 시작', startNewGame);
   regForm.style.display = 'flex';
   nickInput.value = profile.n;
@@ -1250,14 +1269,14 @@ renderBoard();
 showOverlay(
   'CLAIMZONE',
   '내 땅 밖으로 나가 선을 그리고, 다시 내 땅으로 돌아오면<br>둘러싼 영역이 내 땅이 돼요.<br>' +
-  '목표 점령률을 채우면 다음 단계로 <b>자동으로</b> 넘어가요! (처음 <b>40%</b>, 갈수록 상승)<br>' +
-  '🔴 장애물이 내 선에 닿거나 나와 부딪히면 게임 오버 → <b>1단계부터</b> 다시 시작<br>' +
-  '장애물이 있는 쪽 땅은 둘러싸도 내 땅이 되지 않아요.<br>' +
-  '<b>스페이스바</b> 일시정지 · <b>M</b> 소리 on/off<br>' +
-  '점수가 <b>랭킹 TOP 50</b>에 들면 닉네임·국가를 등록할 수 있어요 (로그인 없음)',
+  '목표 점령률을 채우면 <b>자동으로</b> 다음 단계! (처음 <b>40%</b>, 갈수록 상승)<br>' +
+  '🔴 장애물이 나나 내 선에 닿으면 게임 오버 → <b>1단계부터</b> 다시<br>' +
+  '<span class="pc">장애물이 있는 쪽 땅은 둘러싸도 내 땅이 되지 않아요.<br>' +
+  '<b>스페이스바</b> 일시정지 · <b>M</b> 소리 on/off<br></span>' +
+  '점수가 <b>TOP 50</b>에 들면 닉네임·국가 등록 (로그인 없음)',
   '시작하기', startNewGame
 );
 requestAnimationFrame(loop);
-</script
+</script>
 </body>
 </html>
