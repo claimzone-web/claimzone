@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CLAIMZONE</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #1a1d29;
+    color: #fff;
+    font-family: 'Segoe UI', 'Malgun Gothic', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 10px;
+    user-select: none;
+  }
+  h1 { font-size: 28px; margin-bottom: 8px; }
+  #hud {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 6px 20px;
+    margin-bottom: 8px;
+    font-size: 17px;
+  }
+  #hud b { color: #4ade80; }
+  #hud small { color: #8a90a8; }
+  #muteBtn, #pauseBtn {
+    margin: 0 0 0 -8px;
+    padding: 4px 10px;
+    font-size: 16px;
+    background: #2a2e3f;
+    color: #fff;
+    border: 1px solid #3b4058;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: normal;
+  }
+  #muteBtn:hover, #pauseBtn:hover { background: #3b4058; }
+  #barWrap {
+    width: min(720px, 100%);
+    height: 8px;
+    background: #2a2e3f;
+    border-radius: 4px;
+    margin-bottom: 8px;
+    overflow: hidden;
+  }
+  #barFill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #4ade80, #fbbf24);
+    transition: width 0.25s;
+  }
+  #wrap { position: relative; display: inline-block; max-width: 100%; }
+  canvas {
+    background: #2a2e3f;
+    border: 3px solid #3b4058;
+    border-radius: 8px;
+    display: block;
+    max-width: 100%;
+    height: auto;
+    touch-action: none;
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 12, 20, 0.86);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    text-align: center;
+    padding: 20px;
+  }
+  #overlay h2 { font-size: 30px; margin-bottom: 10px; }
+  #overlay p { margin-bottom: 8px; color: #cbd0e0; line-height: 1.6; }
+  #overlay p b { color: #4ade80; }
+  .btn {
+    margin-top: 12px;
+    padding: 12px 32px;
+    font-size: 18px;
+    background: #4ade80;
+    color: #10131c;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: bold;
+  }
+  .btn:hover { background: #6ee7a0; }
+  .btn.second { background: #3b4058; color: #fff; font-size: 15px; padding: 9px 24px; }
+  .btn.second:hover { background: #4b5170; }
+  .hint { margin-top: 8px; color: #8a90a8; font-size: 13px; text-align: center; }
+
+  /* 게임 + 랭킹판 배치 */
+  #main {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    justify-content: center;
+    align-items: flex-start;
+    width: 100%;
+    max-width: 1100px;
+  }
+  #overlay { justify-content: flex-start; overflow-y: auto; }
+  #ovBox { margin: auto; display: flex; flex-direction: column; align-items: center; max-width: 100%; }
+
+  /* 닉네임 등록 폼 */
+  #regForm { margin-top: 6px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  #nickInput, #countrySel {
+    width: 260px;
+    max-width: 100%;
+    padding: 10px 12px;
+    font-size: 16px;
+    background: #1a1d29;
+    color: #fff;
+    border: 1px solid #4b5170;
+    border-radius: 8px;
+    outline: none;
+  }
+  #nickInput:focus, #countrySel:focus { border-color: #4ade80; }
+  #regErr { min-height: 18px; color: #f87171; font-size: 14px; }
+  #regHelp { color: #8a90a8; font-size: 12px; }
+
+  /* 랭킹판 */
+  #rank {
+    width: 300px;
+    max-height: 560px;
+    display: flex;
+    flex-direction: column;
+    background: #22263a;
+    border: 3px solid #3b4058;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  #rankHead { padding: 10px 12px 2px; font-size: 18px; font-weight: bold; }
+  #rankNote { padding: 0 12px 8px; font-size: 12px; color: #8a90a8; border-bottom: 1px solid #2f344a; }
+  #rankList { position: relative; overflow-y: auto; flex: 1; }
+  .rempty { padding: 24px 14px; color: #8a90a8; text-align: center; line-height: 1.6; font-size: 14px; }
+  .rrow { display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid #2f344a; }
+  .rrow.me { background: rgba(74, 222, 128, 0.16); }
+  .rk { width: 26px; text-align: center; font-weight: bold; color: #8a90a8; flex: none; }
+  .rk.r1 { color: #fbbf24; } .rk.r2 { color: #cbd5e1; } .rk.r3 { color: #d97706; }
+  .rmain { flex: 1; min-width: 0; }
+  .rl1 { display: flex; gap: 6px; align-items: baseline; }
+  .cc { font-size: 12px; color: #8a90a8; white-space: nowrap; flex: none; }
+  .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rl2 { font-size: 12px; color: #8a90a8; }
+  @media (max-width: 1100px) {
+    #rank { width: min(720px, 100%); max-height: 360px; }
+  }
+</style>
+</head>
+<body>
+  <h1>CLAIMZONE</h1>
+  <div id="hud">
+    <span>단계 <b id="lv">1</b></span>
+    <span>내 땅 <b id="pct">0.0</b>% <small>/ <span id="tgt">40</span>%</small></span>
+    <span>점수 <b id="score">0</b></span>
+    <span>최고 <b id="best">0</b></span>
+    <button id="pauseBtn" title="일시정지 (스페이스바)">⏸</button>
+    <button id="muteBtn" title="소리 켜기/끄기 (M)">🔊</button>
+  </div>
+  <div id="barWrap"><div id="barFill"></div></div>
+  <div id="main">
+    <div id="wrap">
+      <canvas id="game"></canvas>
+      <div id="overlay">
+        <div id="ovBox">
+          <h2 id="ovTitle">CLAIMZONE</h2>
+          <p id="ovMsg"></p>
+          <div id="regForm" style="display:none">
+            <input id="nickInput" type="text" maxlength="12" placeholder="닉네임 (2~12자)" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <select id="countrySel"></select>
+            <div id="regErr"></div>
+            <div id="regHelp">한글 · 영문 · 숫자만 쓸 수 있어요 (띄어쓰기, 특수문자 불가)</div>
+          </div>
+          <button class="btn" id="btn1">시작하기</button>
+          <button class="btn second" id="btn2" style="display:none"></button>
+        </div>
+      </div>
+    </div>
+    <aside id="rank">
+      <div id="rankHead">🏆 랭킹 TOP 50</div>
+      <div id="rankNote">지금은 이 기기에만 저장돼요 (서버 연결 전)</div>
+      <div id="rankList"></div>
+    </aside>
+  </div>
+  <p class="hint">방향키/WASD 이동 · 스페이스바 일시정지 · M 소리 on/off · 모바일은 화면 스와이프</p>
+
+<script>
+// ===================== 설정 =====================
+const MAX_W = 720;          // 화면 가로 크기(px). 단계가 오르면 칸이 작아지며 맵이 넓어짐
+// 내 속도: 단계가 오를수록 조금씩 빨라져요 (1단계 100ms/칸 → 18단계부터 50ms/칸으로 고정)
+// 장애물 속도는 "내 한 칸 이동당 몇 칸 움직이나"라서, 내가 빨라지면 장애물의 실제 속도도 같이 빨라져요
+function playerStepFor(L) {
+  return Math.max(50, 100 - 3 * (L - 1));
+}
+const EMPTY = 0, OWNED = 1, TRAIL = 2;
+let TARGET = 40;            // 이번 단계의 목표 점령률(%)
+
+// 단계별 목표 점령률(%): 1~3단계 40 → 4~6단계 50 → 7~9단계 55 → 10~12단계 60
+// 이후에는 3단계마다 5%씩 올라가고 최대 80%
+function targetFor(L) {
+  const table = [40, 50, 55, 60];
+  const g = Math.floor((L - 1) / 3);
+  if (g < table.length) return table[g];
+  return Math.min(80, 60 + (g - 3) * 5);
+}
+
+// 장애물 개수: 5단계마다 1개씩 늘어남 (최대 8개)
+//   1~5단계 1개, 6~10단계 2개, 11~15단계 3개 ...
+function enemyCountFor(L) {
+  return Math.min(1 + Math.floor((L - 1) / 5), 8);
+}
+
+// 장애물 속도 (내 속도 1.0 기준): 5단계 동안 점점 빨라지고,
+// 새 장애물이 추가되는 단계에서는 살짝 느려졌다가 다시 빨라져요. 최대 1.2
+//   1~5단계:  0.30 → 0.40 → 0.50 → 0.60 → 0.70
+//   6~10단계: 0.35 → 0.45 → 0.55 → 0.65 → 0.75
+function enemySpeedFor(L) {
+  const g = Math.floor((L - 1) / 5);
+  const i = (L - 1) % 5;
+  return Math.min(1.2, 0.30 + 0.05 * g + 0.10 * i);
+}
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const lvEl = document.getElementById('lv');
+const pctEl = document.getElementById('pct');
+const tgtEl = document.getElementById('tgt');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+const barFill = document.getElementById('barFill');
+const muteBtn = document.getElementById('muteBtn');
+const pauseBtn = document.getElementById('pauseBtn');
+const overlay = document.getElementById('overlay');
+const ovTitle = document.getElementById('ovTitle');
+const ovMsg = document.getElementById('ovMsg');
+const btn1 = document.getElementById('btn1');
+const btn2 = document.getElementById('btn2');
+const regForm = document.getElementById('regForm');
+const nickInput = document.getElementById('nickInput');
+const countrySel = document.getElementById('countrySel');
+const regErr = document.getElementById('regErr');
+const rankList = document.getElementById('rankList');
+
+// ===================== 상태 =====================
+let COLS, ROWS, CELL, STEP_MS, ENEMY_SPEED, ENEMY_COUNT;
+let grid, flash, ownedCount, trailLen;
+let player, dir, dirQueue, enemies, dead;
+let level = 1, score = 0;
+let running = false, paused = false, lastTime = 0, lastFrame = 0, best = 0, shake = 0;
+let particles = [], floats = [];
+let muted = false, overlayOpen = false, overlayShownAt = 0;
+let records = [];   // 내 기록 (점수 높은 순, 최대 10개)
+
+try { best = parseInt(localStorage.getItem('tt_best_score')) || 0; } catch (e) {}
+try { muted = localStorage.getItem('tt_muted') === '1'; } catch (e) {}
+try {
+  const r = JSON.parse(localStorage.getItem('tt_records') || '[]');
+  if (Array.isArray(r)) records = r.filter(function (x) { return x && typeof x.s === 'number'; });
+} catch (e) {}
+if (records.length && records[0].s > best) best = records[0].s;
+muteBtn.textContent = muted ? '🔇' : '🔊';
+
+// ===================== 소리 (파일 없이 브라우저가 직접 만들어요) =====================
+let audioCtx = null;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function tone(freq, dur, type, vol, delay, slideTo) {
+  if (!audioCtx || muted) return;
+  const t = audioCtx.currentTime + (delay || 0);
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = type || 'square';
+  o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g);
+  g.connect(audioCtx.destination);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+
+function noiseBurst(dur, vol, delay) {
+  if (!audioCtx || muted) return;
+  const len = Math.floor(audioCtx.sampleRate * dur);
+  const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  const g = audioCtx.createGain();
+  g.gain.value = vol;
+  src.connect(g);
+  g.connect(audioCtx.destination);
+  src.start(audioCtx.currentTime + (delay || 0));
+}
+
+// 선을 그릴수록 음이 조금씩 높아져서 긴장감이 생겨요
+function sndStep(len) { tone(220 + Math.min(len, 24) * 14, 0.05, 'triangle', 0.05); }
+
+// 땅이 클수록 더 길고 화려한 소리 + 묵직한 타격음
+function sndCapture(n) {
+  const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+  const count = Math.min(5, 2 + Math.floor(n / 20));
+  for (let i = 0; i < count; i++) tone(notes[i], 0.18, 'square', 0.08, i * 0.06);
+  if (n >= 15) tone(160, 0.22, 'sine', 0.3, 0, 50);
+  if (n >= 60) noiseBurst(0.15, 0.1, 0);
+}
+
+function sndDeath() {
+  noiseBurst(0.5, 0.3, 0);
+  tone(300, 0.6, 'sawtooth', 0.14, 0, 40);
+}
+
+function sndLevelUp() {
+  const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5];
+  notes.forEach(function (f, i) { tone(f, 0.16, i % 2 ? 'triangle' : 'square', 0.09, i * 0.1); });
+  tone(130, 0.4, 'sine', 0.25, 0, 60);
+}
+
+function sndStart() {
+  tone(440, 0.08, 'square', 0.07, 0);
+  tone(660, 0.12, 'square', 0.07, 0.08);
+}
+
+muteBtn.addEventListener('click', toggleMute);
+function toggleMute() {
+  muted = !muted;
+  muteBtn.textContent = muted ? '🔇' : '🔊';
+  try { localStorage.setItem('tt_muted', muted ? '1' : '0'); } catch (e) {}
+  muteBtn.blur();
+  if (!muted) { ensureAudio(); sndStart(); }
+}
+
+// ===================== 단계 설정 =====================
+function setupLevel(L) {
+  TARGET = targetFor(L);
+  COLS = Math.min(28 + 4 * (L - 1), 60);   // 단계가 오를수록 맵이 넓어짐 (최대 60칸)
+  ROWS = Math.round(COLS * 3 / 4);
+  CELL = Math.floor(MAX_W / COLS);
+  STEP_MS = playerStepFor(L);
+  ENEMY_COUNT = enemyCountFor(L);
+  ENEMY_SPEED = enemySpeedFor(L);
+  canvas.width = COLS * CELL;
+  canvas.height = ROWS * CELL;
+}
+
+function initLevel() {
+  setupLevel(level);
+  grid = [];
+  for (let y = 0; y < ROWS; y++) grid.push(new Array(COLS).fill(EMPTY));
+  flash = new Float64Array(COLS * ROWS);
+
+  // 시작 땅: 가운데 5x5
+  const cx = Math.floor(COLS / 2), cy = Math.floor(ROWS / 2);
+  for (let y = cy - 2; y <= cy + 2; y++)
+    for (let x = cx - 2; x <= cx + 2; x++) grid[y][x] = OWNED;
+  ownedCount = 25;
+  trailLen = 0;
+
+  player = { x: cx, y: cy };
+  dir = { x: 0, y: 0 };
+  dirQueue = [];
+  dead = false;
+  particles = [];
+  floats = [];
+  shake = 0;
+
+  // 장애물
+  enemies = [];
+  for (let i = 0; i < ENEMY_COUNT; i++) {
+    let x = 0, y = 0;
+    for (let tries = 0; tries < 300; tries++) {
+      x = Math.floor(Math.random() * COLS);
+      y = Math.floor(Math.random() * ROWS);
+      if (grid[y][x] === EMPTY && Math.abs(x - player.x) + Math.abs(y - player.y) >= 8) break;
+    }
+    enemies.push({
+      x: x, y: y,
+      dx: Math.random() < 0.5 ? -1 : 1,
+      dy: Math.random() < 0.5 ? -1 : 1,
+      acc: Math.random()
+    });
+  }
+  updateHud();
+}
+
+// ===================== HUD =====================
+function pctNow() { return (ownedCount / (COLS * ROWS)) * 100; }
+
+function updateHud() {
+  const p = pctNow();
+  lvEl.textContent = level;
+  pctEl.textContent = p.toFixed(1);
+  tgtEl.textContent = TARGET;
+  scoreEl.textContent = score.toLocaleString('ko-KR');
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem('tt_best_score', String(best)); } catch (e) {}
+  }
+  bestEl.textContent = best.toLocaleString('ko-KR');
+  barFill.style.width = Math.min(100, (p / TARGET) * 100) + '%';
+}
+
+// ===================== 오버레이 =====================
+function showOverlay(title, msgHtml, t1, f1, t2, f2) {
+  ovTitle.textContent = title;
+  ovMsg.innerHTML = msgHtml;
+  regForm.style.display = 'none';
+  btn1.textContent = t1;
+  btn1.onclick = function () { btn1.blur(); ensureAudio(); f1(); };
+  if (t2) {
+    btn2.style.display = 'inline-block';
+    btn2.textContent = t2;
+    btn2.onclick = function () { btn2.blur(); ensureAudio(); f2(); };
+  } else {
+    btn2.style.display = 'none';
+  }
+  overlay.style.display = 'flex';
+  overlayOpen = true;
+  overlayShownAt = performance.now();
+}
+
+function hideOverlay() {
+  overlay.style.display = 'none';
+  overlayOpen = false;
+  btn1.blur();
+  btn2.blur();
+}
+
+// ===================== 기록 =====================
+// 이번 기록을 저장하고, 내 기록 안에서의 순위(0이 1위)를 돌려줘요. 10위 밖이면 -1
+function saveRecord(s, l) {
+  const entry = { s: s, l: l, t: Date.now() };
+  records.push(entry);
+  records.sort(function (a, b) { return b.s - a.s; });
+  records = records.slice(0, 10);
+  try { localStorage.setItem('tt_records', JSON.stringify(records)); } catch (e) {}
+  return records.indexOf(entry);
+}
+
+function recordsHtml(rank) {
+  if (!records.length) return '';
+  let h = '<br><span style="color:#8a90a8">내 기록 TOP 5</span><br>';
+  records.slice(0, 5).forEach(function (r, i) {
+    const line = (i + 1) + '위 · ' + r.s.toLocaleString('ko-KR') + '점 · ' + r.l + '단계';
+    h += (i === rank ? '<b>' + line + ' ◀ 이번 기록</b>' : line) + '<br>';
+  });
+  return h;
+}
+
+// ===================== 국가 목록 =====================
+const COUNTRY_DATA = 'KR:대한민국,JP:일본,US:미국,CN:중국,TW:대만,HK:홍콩,MO:마카오,MN:몽골,KP:북한,RU:러시아,' +
+  'GB:영국,FR:프랑스,DE:독일,IT:이탈리아,ES:스페인,PT:포르투갈,NL:네덜란드,BE:벨기에,CH:스위스,AT:오스트리아,' +
+  'SE:스웨덴,NO:노르웨이,DK:덴마크,FI:핀란드,IE:아일랜드,IS:아이슬란드,PL:폴란드,CZ:체코,SK:슬로바키아,HU:헝가리,' +
+  'RO:루마니아,BG:불가리아,GR:그리스,UA:우크라이나,BY:벨라루스,LT:리투아니아,LV:라트비아,EE:에스토니아,RS:세르비아,' +
+  'HR:크로아티아,SI:슬로베니아,BA:보스니아 헤르체고비나,AL:알바니아,MK:북마케도니아,ME:몬테네그로,MD:몰도바,LU:룩셈부르크,' +
+  'MT:몰타,CY:키프로스,TR:튀르키예,GE:조지아,AM:아르메니아,AZ:아제르바이잔,KZ:카자흐스탄,UZ:우즈베키스탄,KG:키르기스스탄,' +
+  'TJ:타지키스탄,TM:투르크메니스탄,AF:아프가니스탄,PK:파키스탄,IN:인도,BD:방글라데시,LK:스리랑카,NP:네팔,BT:부탄,MV:몰디브,' +
+  'MM:미얀마,TH:태국,VN:베트남,LA:라오스,KH:캄보디아,MY:말레이시아,SG:싱가포르,ID:인도네시아,PH:필리핀,BN:브루나이,' +
+  'TL:동티모르,AU:호주,NZ:뉴질랜드,PG:파푸아뉴기니,FJ:피지,CA:캐나다,MX:멕시코,GT:과테말라,CR:코스타리카,PA:파나마,' +
+  'CU:쿠바,DO:도미니카 공화국,JM:자메이카,HT:아이티,HN:온두라스,SV:엘살바도르,NI:니카라과,BR:브라질,AR:아르헨티나,' +
+  'CL:칠레,CO:콜롬비아,PE:페루,VE:베네수엘라,EC:에콰도르,BO:볼리비아,PY:파라과이,UY:우루과이,SA:사우디아라비아,' +
+  'AE:아랍에미리트,QA:카타르,KW:쿠웨이트,BH:바레인,OM:오만,YE:예멘,IQ:이라크,IR:이란,IL:이스라엘,PS:팔레스타인,JO:요르단,' +
+  'LB:레바논,SY:시리아,EG:이집트,LY:리비아,TN:튀니지,DZ:알제리,MA:모로코,SD:수단,ET:에티오피아,KE:케냐,TZ:탄자니아,' +
+  'UG:우간다,RW:르완다,NG:나이지리아,GH:가나,SN:세네갈,CI:코트디부아르,CM:카메룬,CD:콩고민주공화국,AO:앙골라,' +
+  'ZA:남아프리카공화국,ZW:짐바브웨,ZM:잠비아,MZ:모잠비크,MG:마다가스카르,NA:나미비아,BW:보츠와나';
+const COUNTRIES = COUNTRY_DATA.split(',').map(function (s) {
+  const i = s.indexOf(':');
+  return { c: s.slice(0, i), n: s.slice(i + 1) };
+});
+const COUNTRY_NAME = { XX: '기타 / 밝히지 않음' };
+COUNTRIES.forEach(function (o) { COUNTRY_NAME[o.c] = o.n; });
+
+// 깃발 이모지는 윈도우에서 글자로 보이기 때문에, 윈도우가 아닐 때만 써요 (국가 코드는 항상 같이 표시)
+const FLAGS_OK = (typeof navigator !== 'undefined') && !/Windows/i.test(navigator.userAgent || '');
+function flag(c) {
+  if (!FLAGS_OK) return '';
+  if (c === 'XX') return '🌐';
+  if (!/^[A-Z]{2}$/.test(c)) return '';
+  return String.fromCodePoint(0x1F1E6 + c.charCodeAt(0) - 65, 0x1F1E6 + c.charCodeAt(1) - 65);
+}
+
+function buildCountrySelect() {
+  const list = COUNTRIES.slice().sort(function (a, b) {
+    if (a.c === 'KR') return -1;
+    if (b.c === 'KR') return 1;
+    return a.n.localeCompare(b.n, 'ko');
+  });
+  list.push({ c: 'XX', n: COUNTRY_NAME.XX });
+  list.forEach(function (o) {
+    const op = document.createElement('option');
+    op.value = o.c;
+    op.textContent = (flag(o.c) ? flag(o.c) + ' ' : '') + o.n;
+    countrySel.appendChild(op);
+  });
+}
+
+// ===================== 닉네임 검사 =====================
+// 이 블록은 다른 코드에 의존하지 않아서, 나중에 서버에도 그대로 복사해서 쓸 수 있어요.
+// 규칙: 2~12자 / 완성된 한글·영문·숫자만 / 금칙어(우회 표기 포함) 불가
+const NickFilter = (function () {
+  const MIN = 2, MAX = 12;
+  const OK_CHARS = /^[가-힣A-Za-z0-9]+$/;
+
+  // 한글 금칙어 (부분 일치) - 부족한 단어는 여기에 계속 추가하면 돼요
+  const K_WORDS = [
+    '시발', '씨발', '시팔', '씨팔', '씨바', '쉬발', '슈발', '시빨', '씨빨',
+    '병신', '븅신', '빙신', '뱅신', '지랄', '염병', '옘병', '좆', '조까', '존나', '존니', '쫀나',
+    '개새끼', '개새', '새끼', '쌔끼', '색히', '씹', '보지', '자지', '섹스', '섹쓰',
+    '꺼져', '닥쳐', '미친', '또라이', '돌아이', '느금', '니미', '니애미', '느그엄마', '니엄마', '애미', '애비', '엿먹',
+    '창녀', '창놈', '걸레', '화냥', '김치녀', '된장녀', '일베', '틀딱', '맘충',
+    '짱깨', '짱개', '쪽발이', '쪽바리', '왜놈', '왜구', '조센징', '깜둥이', '똥남아',
+    '야동', '자위', '강간', '딸딸이', '딸치', '빨통', '보빨', '몰카', '정액', '페니스',
+    '자살', '뒤져'
+  ];
+  // 전체가 이 단어일 때만 막는 것 (일부로 들어간 정상 단어를 살리기 위해)
+  const K_EXACT = ['시바', '메갈', '한남'];
+
+  // 영문 금칙어 (부분 일치) - 한글 욕설의 영문 자판/로마자 표기 포함
+  const E_WORDS = [
+    'fuck', 'shit', 'bitch', 'bastard', 'asshole', 'dickhead', 'pussy', 'cunt', 'nigg', 'fagg', 'tranny',
+    'whore', 'slut', 'rapist', 'hitler', 'porn', 'pedophil', 'motherfuck',
+    'tlqkf', 'qudtls', 'wlfkf', 'sibal', 'ssibal', 'saekki', 'byungshin', 'byeongsin'
+  ];
+  const E_EXACT = [
+    'ass', 'sex', 'tit', 'tits', 'cum', 'anal', 'dick', 'cock', 'rape', 'fag',
+    'coon', 'kike', 'spic', 'paki', 'jap', 'chink', 'gook', 'nazi', 'pedo'
+  ];
+
+  const LEET = { '0': 'o', '3': 'e', '4': 'a', '5': 's', '7': 't' };
+  function leet(s, one) {
+    return s.replace(/[013457]/g, function (ch) { return ch === '1' ? one : LEET[ch]; });
+  }
+  function collapse(s) { return s.replace(/(.)\1+/g, '$1'); }
+
+  function forms(nick) {
+    const n = nick.normalize('NFKC');
+    const k = n.replace(/[^가-힣]/g, '');                      // 한글만 (사이에 낀 숫자·영문 제거)
+    const e = n.replace(/[^A-Za-z0-9]/g, '').toLowerCase();    // 영문·숫자만
+    const base = [e, e.replace(/[0-9]+/g, ''), leet(e, 'i'), leet(e, 'l')];
+    const eForms = [];
+    base.forEach(function (x) { eForms.push(x); eForms.push(collapse(x)); });  // fuuuck → fuck
+    return { k: [k, collapse(k)], e: eForms };
+  }
+
+  function hit(list, words, exact) {
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i];
+      if (!f) continue;
+      if (exact.indexOf(f) >= 0) return true;
+      for (let j = 0; j < words.length; j++) if (f.indexOf(words[j]) >= 0) return true;
+    }
+    return false;
+  }
+
+  function isBlocked(nick) {
+    const f = forms(nick);
+    return hit(f.k, K_WORDS, K_EXACT) || hit(f.e, E_WORDS, E_EXACT);
+  }
+
+  // reason: 'length' | 'chars' | 'blocked'  (blocked는 어떤 단어가 걸렸는지 알려주지 않아요)
+  function check(raw) {
+    const nick = String(raw == null ? '' : raw).normalize('NFC').trim();
+    if (nick.length < MIN || nick.length > MAX) return { ok: false, reason: 'length' };
+    if (!OK_CHARS.test(nick)) return { ok: false, reason: 'chars' };
+    if (isBlocked(nick)) return { ok: false, reason: 'blocked' };
+    return { ok: true, nick: nick };
+  }
+
+  return { check: check, MIN: MIN, MAX: MAX };
+})();
+
+const NICK_MSG = {
+  length: '닉네임은 2~12자로 입력해주세요.',
+  chars: '한글(완성형), 영문, 숫자만 쓸 수 있어요. (띄어쓰기·특수문자·자음만 쓰기 불가)',
+  blocked: '사용할 수 없는 닉네임이에요.'
+};
+
+// ===================== 랭킹 (지금은 이 기기에만 저장 / 나중에 서버로 교체) =====================
+// 같은 모양의 함수(load / qualifies / expectedRank / submit)만 서버용으로 바꿔 끼우면 돼요.
+function getUid() {
+  let id = '';
+  try { id = localStorage.getItem('tt_uid') || ''; } catch (e) {}
+  if (!id) {
+    id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    try { localStorage.setItem('tt_uid', id); } catch (e) {}
+  }
+  return id;
+}
+const UID = getUid();   // 가입이 아니라, 이 브라우저에만 붙는 임시 번호예요 (한 사람이 한 자리만 갖게 하려는 용도)
+
+let profile = { n: '', c: '' };
+try {
+  const p = JSON.parse(localStorage.getItem('tt_profile') || '{}');
+  if (p && typeof p.n === 'string') profile.n = p.n.slice(0, 12);
+  if (p && COUNTRY_NAME[p.c]) profile.c = p.c;
+} catch (e) {}
+
+function saveProfile(n, c) {
+  profile = { n: n, c: c };
+  try { localStorage.setItem('tt_profile', JSON.stringify(profile)); } catch (e) {}
+}
+
+function defaultCountry() {
+  if (profile.c) return profile.c;
+  try {
+    const lang = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+    const m = /[-_]([A-Za-z]{2})$/.exec(lang);
+    if (m && COUNTRY_NAME[m[1].toUpperCase()]) return m[1].toUpperCase();
+  } catch (e) {}
+  return 'KR';
+}
+
+const RankStore = {
+  MAX: 50,
+  board: [],
+
+  load: function () {
+    let arr = [];
+    try { arr = JSON.parse(localStorage.getItem('tt_board') || '[]'); } catch (e) {}
+    if (!Array.isArray(arr)) arr = [];
+    this.board = arr
+      .filter(function (e) {
+        return e && typeof e.id === 'string' && typeof e.n === 'string' && typeof e.s === 'number' && isFinite(e.s) && e.s > 0;
+      })
+      .map(function (e) {
+        return {
+          id: e.id.slice(0, 40), n: e.n.slice(0, 12), c: COUNTRY_NAME[e.c] ? e.c : 'XX',
+          s: Math.floor(e.s), l: Math.max(1, Math.floor(+e.l || 1)), t: +e.t || 0
+        };
+      })
+      .sort(function (a, b) { return b.s - a.s || a.t - b.t; })
+      .slice(0, this.MAX);
+  },
+
+  save: function () {
+    try { localStorage.setItem('tt_board', JSON.stringify(this.board)); } catch (e) {}
+  },
+
+  // 이 점수로 TOP 50에 들 수 있는지 (내 기존 기록보다 높아야 하고, 꽉 찼으면 50위보다 높아야 해요)
+  qualifies: function (score, id) {
+    if (!(score > 0)) return false;
+    const own = this.board.find(function (e) { return e.id === id; });
+    if (own) return score > own.s;
+    if (this.board.length < this.MAX) return true;
+    return score > this.board[this.board.length - 1].s;
+  },
+
+  expectedRank: function (score) {
+    return 1 + this.board.filter(function (e) { return e.id !== UID && e.s >= score; }).length;
+  },
+
+  // 등록: 사람당 최고 기록 1개만 남기고, 50위 밖은 바로 삭제해요. rank는 0부터 (0 = 1위)
+  submit: function (entry) {
+    const i = this.board.findIndex(function (e) { return e.id === entry.id; });
+    if (i >= 0) {
+      if (entry.s <= this.board[i].s) return { ok: false, rank: i };
+      this.board.splice(i, 1);
+    }
+    this.board.push(entry);
+    this.board.sort(function (a, b) { return b.s - a.s || a.t - b.t; });   // 같은 점수면 먼저 한 사람이 위
+    this.board = this.board.slice(0, this.MAX);                              // 51위 이하는 삭제
+    const rank = this.board.indexOf(entry);
+    this.save();
+    return { ok: rank >= 0, rank: rank };
+  }
+};
+
+function renderBoard(highlightId) {
+  rankList.textContent = '';
+  const list = RankStore.board;
+  if (!list.length) {
+    const d = document.createElement('div');
+    d.className = 'rempty';
+    d.textContent = '아직 기록이 없어요. 첫 번째 주인공이 되어보세요!';
+    rankList.appendChild(d);
+    return;
+  }
+  let mine = null;
+  list.forEach(function (e, i) {
+    const row = document.createElement('div');
+    row.className = 'rrow' + (e.id === highlightId ? ' me' : '');
+    const rk = document.createElement('span');
+    rk.className = 'rk' + (i < 3 ? ' r' + (i + 1) : '');
+    rk.textContent = String(i + 1);
+    const main = document.createElement('div');
+    main.className = 'rmain';
+    const l1 = document.createElement('div');
+    l1.className = 'rl1';
+    const cc = document.createElement('span');
+    cc.className = 'cc';
+    cc.title = COUNTRY_NAME[e.c] || '';
+    cc.textContent = (flag(e.c) ? flag(e.c) + ' ' : '') + e.c;
+    const nm = document.createElement('span');
+    nm.className = 'nm';
+    nm.textContent = e.n;                       // 닉네임은 항상 글자로만 넣어요 (HTML로 해석 안 됨)
+    l1.appendChild(cc);
+    l1.appendChild(nm);
+    const l2 = document.createElement('div');
+    l2.className = 'rl2';
+    l2.textContent = e.s.toLocaleString('ko-KR') + '점 · ' + e.l + '단계';
+    main.appendChild(l1);
+    main.appendChild(l2);
+    row.appendChild(rk);
+    row.appendChild(main);
+    rankList.appendChild(row);
+    if (e.id === highlightId) mine = row;
+  });
+  if (mine) rankList.scrollTop = Math.max(0, mine.offsetTop - rankList.clientHeight / 2);
+}
+
+// ===================== 랭킹 등록 화면 =====================
+let pendingReg = null;
+
+function showRegister(msg, reached, finalScore) {
+  pendingReg = { score: finalScore, level: reached };
+  const exp = RankStore.expectedRank(finalScore);
+  const html = msg + '<br>도달 단계 <b>' + reached + '</b> · 점수 <b>' + finalScore.toLocaleString('ko-KR') + '</b>' +
+    '<br>🎉 랭킹 TOP 50에 들 수 있어요! (예상 <b>' + exp + '위</b>)<br>닉네임과 국가를 정해주세요';
+  showOverlay('게임 오버', html, '랭킹에 등록', submitRegistration, '등록 안 하고 다시 시작', startNewGame);
+  regForm.style.display = 'flex';
+  nickInput.value = profile.n;
+  countrySel.value = defaultCountry();
+  regErr.textContent = '';
+}
+
+function submitRegistration() {
+  if (!pendingReg) return;
+  const r = NickFilter.check(nickInput.value);
+  if (!r.ok) {
+    regErr.textContent = NICK_MSG[r.reason];
+    return;
+  }
+  const c = COUNTRY_NAME[countrySel.value] ? countrySel.value : 'XX';
+  const entry = { id: UID, n: r.nick, c: c, s: pendingReg.score, l: pendingReg.level, t: Date.now() };
+  const res = RankStore.submit(entry);
+  saveProfile(r.nick, c);
+  pendingReg = null;
+  renderBoard(UID);
+  if (res.ok) {
+    showOverlay('등록 완료! 🏆',
+      '<b>' + (res.rank + 1) + '위</b> · ' + (flag(c) ? flag(c) + ' ' : '') + COUNTRY_NAME[c] + ' · <b>' + r.nick + '</b><br>' +
+      '점수 <b>' + entry.s.toLocaleString('ko-KR') + '</b> · ' + entry.l + '단계',
+      '1단계부터 다시 시작', startNewGame);
+  } else {
+    showOverlay('등록 안 됨', '이미 더 높은 내 기록이 랭킹에 있어요.', '1단계부터 다시 시작', startNewGame);
+  }
+}
+
+// ===================== 게임 흐름 =====================
+function startNewGame() {
+  level = 1;
+  score = 0;
+  startLevel();
+}
+
+function startLevel() {
+  initLevel();
+  paused = false;
+  pauseBtn.textContent = '⏸';
+  hideOverlay();
+  running = true;
+  lastTime = performance.now();
+  sndStart();
+  addFloat(canvas.width / 2, canvas.height * 0.22, 'STAGE ' + level, 38, 1.6, '#ffffff');
+  addFloat(canvas.width / 2, canvas.height * 0.32,
+    '목표 ' + TARGET + '% · 장애물 ' + ENEMY_COUNT + '개 · 속도 ' + Math.round(ENEMY_SPEED * 100) + '%',
+    18, 2.4, '#cbd0e0');
+}
+
+function pauseGame() {
+  if (!running || paused) return;
+  paused = true;
+  pauseBtn.textContent = '▶';
+  showOverlay('⏸ 일시정지', '<b>스페이스바</b>를 누르면 계속해요', '계속하기', resumeGame);
+}
+
+function resumeGame() {
+  if (!paused) return;
+  paused = false;
+  pauseBtn.textContent = '⏸';
+  hideOverlay();
+  lastTime = performance.now();
+}
+
+pauseBtn.addEventListener('click', function () {
+  ensureAudio();
+  if (paused) resumeGame(); else pauseGame();
+  pauseBtn.blur();
+});
+
+// 다른 창으로 가거나 탭을 숨기면 자동으로 일시정지
+document.addEventListener('visibilitychange', function () { if (document.hidden) pauseGame(); });
+window.addEventListener('blur', function () { pauseGame(); });
+
+function die(msg) {
+  if (!running) return;
+  running = false;
+  dead = true;
+  sndDeath();
+  shake = 12;
+  const px = (player.x + 0.5) * CELL, py = (player.y + 0.5) * CELL;
+  burst(px, py, 45, ['#ef4444', '#f87171', '#ffffff', '#fbbf24'], 260);
+
+  const reached = level, finalScore = score;
+  const rank = finalScore > 0 ? saveRecord(finalScore, reached) : -1;
+  const canRegister = RankStore.qualifies(finalScore, UID);
+  setTimeout(function () {
+    if (canRegister) { showRegister(msg, reached, finalScore); return; }
+    let html = msg + '<br>도달 단계 <b>' + reached + '</b> · 점수 <b>' + finalScore.toLocaleString('ko-KR') + '</b>';
+    if (rank === 0) html += '<br>🏆 <b>신기록!</b>';
+    html += recordsHtml(rank);
+    showOverlay('게임 오버', html, '1단계부터 다시 시작', startNewGame);
+  }, 800);
+}
+
+// 목표 달성 → 잠깐 축하 효과를 보여주고 자동으로 다음 단계로
+function levelClear() {
+  running = false;
+  const bonus = 1000 * level;
+  score += bonus;
+  updateHud();
+  sndLevelUp();
+  shake = 8;
+  for (let i = 0; i < 6; i++) {
+    burst(Math.random() * canvas.width, Math.random() * canvas.height * 0.6, 22,
+      ['#4ade80', '#fbbf24', '#ffffff', '#60a5fa', '#f472b6'], 220);
+  }
+  addFloat(canvas.width / 2, canvas.height / 2, 'CLEAR! +' + bonus.toLocaleString('ko-KR'), 46, 1.3, '#fbbf24');
+  setTimeout(function () {
+    level += 1;
+    startLevel();
+  }, 1100);
+}
+
+// ===================== 이펙트 =====================
+function burst(x, y, n, colors, speed) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const s = (0.3 + Math.random() * 0.7) * speed;
+    const life = 0.5 + Math.random() * 0.6;
+    particles.push({
+      x: x, y: y,
+      vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+      life: life, max: life,
+      size: 3 + Math.random() * 4,
+      color: colors[Math.floor(Math.random() * colors.length)]
+    });
+  }
+}
+
+function addFloat(x, y, text, size, life, color) {
+  floats.push({ x: x, y: y, text: text, size: size, life: life, max: life, color: color });
+}
+
+function updateEffects(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vx *= Math.pow(0.15, dt);
+    p.vy *= Math.pow(0.15, dt);
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+  for (let i = floats.length - 1; i >= 0; i--) {
+    const f = floats[i];
+    f.y -= 36 * dt;
+    f.life -= dt;
+    if (f.life <= 0) floats.splice(i, 1);
+  }
+  if (shake > 0) {
+    shake *= Math.pow(0.0005, dt);
+    if (shake < 0.3) shake = 0;
+  }
+}
+
+// ===================== 영역 확정 =====================
+// 선(TRAIL)을 내 땅으로 만들고, "장애물이 닿을 수 없는" 빈 칸을 모두 내 땅으로 만든다.
+// (장애물이 있는 쪽은 둘러싸도 내 땅이 되지 않아요)
+function doCapture() {
+  const now = performance.now();
+  const newCells = [];
+  let trailCount = 0;
+
+  for (let y = 0; y < ROWS; y++)
+    for (let x = 0; x < COLS; x++)
+      if (grid[y][x] === TRAIL) {
+        grid[y][x] = OWNED;
+        newCells.push(y * COLS + x);
+        trailCount++;
+      }
+
+  // 장애물 위치에서 출발해 닿을 수 있는 빈 칸 표시
+  const reach = [];
+  for (let y = 0; y < ROWS; y++) reach.push(new Array(COLS).fill(false));
+  const stack = [];
+  function push(x, y) {
+    if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return;
+    if (reach[y][x] || grid[y][x] !== EMPTY) return;
+    reach[y][x] = true;
+    stack.push([x, y]);
+  }
+  for (const e of enemies) push(e.x, e.y);
+  while (stack.length) {
+    const c = stack.pop();
+    push(c[0] + 1, c[1]); push(c[0] - 1, c[1]); push(c[0], c[1] + 1); push(c[0], c[1] - 1);
+  }
+  for (let y = 0; y < ROWS; y++)
+    for (let x = 0; x < COLS; x++)
+      if (grid[y][x] === EMPTY && !reach[y][x]) {
+        grid[y][x] = OWNED;
+        newCells.push(y * COLS + x);
+      }
+
+  const n = newCells.length;
+  ownedCount += n;
+  const enclosed = n - trailCount;
+  const pts = (trailCount * 10 + enclosed * 15) * level;   // 단계가 높을수록 점수 배율 UP
+  score += pts;
+  trailLen = 0;
+
+  // 플레이어 위치에서 퍼져나가는 물결 효과
+  for (const idx of newCells) {
+    const x = idx % COLS, y = (idx / COLS) | 0;
+    const dist = Math.abs(x - player.x) + Math.abs(y - player.y);
+    flash[idx] = now + Math.min(500, dist * 10);
+  }
+
+  // 파티클 / 점수 팝업 / 화면 흔들림 / 소리
+  const sample = Math.min(60, n);
+  for (let i = 0; i < sample; i++) {
+    const idx = newCells[Math.floor(Math.random() * n)];
+    burst(((idx % COLS) + 0.5) * CELL, (((idx / COLS) | 0) + 0.5) * CELL, 1,
+      ['#4ade80', '#bbf7d0', '#fef08a', '#ffffff'], 160);
+  }
+  addFloat((player.x + 0.5) * CELL, (player.y + 0.5) * CELL - 10, '+' + pts.toLocaleString('ko-KR'),
+    18 + Math.min(18, Math.floor(n / 10)), 1.0, '#fef08a');
+  if (n >= 30) shake = Math.min(8, 2 + n / 40);
+  sndCapture(n);
+  updateHud();
+
+  if (pctNow() >= TARGET) levelClear();
+}
+
+// ===================== 장애물 움직임 =====================
+function isBlocked(x, y) {
+  return x < 0 || y < 0 || x >= COLS || y >= ROWS || grid[y][x] === OWNED;
+}
+
+function canMove(e, dx, dy) {
+  if (isBlocked(e.x + dx, e.y + dy)) return false;
+  if (isBlocked(e.x + dx, e.y) && isBlocked(e.x, e.y + dy)) return false; // 대각선 틈새 통과 금지
+  return true;
+}
+
+function moveEnemy(e) {
+  if (!canMove(e, e.dx, e.dy)) {
+    const bx = isBlocked(e.x + e.dx, e.y);
+    const by = isBlocked(e.x, e.y + e.dy);
+    if (bx && !by) e.dx = -e.dx;
+    else if (by && !bx) e.dy = -e.dy;
+    else { e.dx = -e.dx; e.dy = -e.dy; }
+    if (!canMove(e, e.dx, e.dy)) {
+      if (canMove(e, -e.dx, e.dy)) e.dx = -e.dx;
+      else if (canMove(e, e.dx, -e.dy)) e.dy = -e.dy;
+      else return false;
+    }
+  }
+  e.x += e.dx;
+  e.y += e.dy;
+  return true;
+}
+
+function enemyAt(x, y) {
+  for (const e of enemies) if (e.x === x && e.y === y) return true;
+  return false;
+}
+
+// 장애물 한 칸 이동 + 충돌 검사. 게임 오버가 되면 true
+function enemyTurn(e) {
+  if (!moveEnemy(e)) return false;
+  if (grid[e.y][e.x] === TRAIL) { die('장애물이 내 선을 끊었어요!'); return true; }
+  const ox = e.x - e.dx, oy = e.y - e.dy;
+  if (grid[oy][e.x] === TRAIL && grid[e.y][ox] === TRAIL) { die('장애물이 내 선을 끊었어요!'); return true; }
+  if (e.x === player.x && e.y === player.y) { die('장애물에 부딪혔어요!'); return true; }
+  return false;
+}
+
+// ===================== 한 칸 진행 =====================
+function step() {
+  // 입력 처리 (바로 뒤로 U턴은 금지)
+  while (dirQueue.length) {
+    const d = dirQueue.shift();
+    if ((dir.x || dir.y) && d.x === -dir.x && d.y === -dir.y) continue;
+    dir = d;
+    break;
+  }
+  if (!dir.x && !dir.y) return; // 아직 출발 전엔 장애물도 멈춰 있어요
+
+  const nx = player.x + dir.x, ny = player.y + dir.y;
+  if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) return die('벽에 부딪혔어요!');
+
+  const cell = grid[ny][nx];
+  if (cell === TRAIL) return die('내 선을 밟았어요!');
+
+  const wasOnOwned = grid[player.y][player.x] === OWNED;
+  player.x = nx;
+  player.y = ny;
+
+  if (cell === EMPTY) {
+    grid[ny][nx] = TRAIL;
+    trailLen++;
+    sndStep(trailLen);
+  } else if (!wasOnOwned) {
+    doCapture();
+    if (!running) return; // 단계 클리어
+  }
+
+  if (enemyAt(player.x, player.y)) return die('장애물에 부딪혔어요!');
+
+  // 장애물은 내 한 칸 이동마다 ENEMY_SPEED 만큼 전진 (1보다 작으면 가끔씩만 움직여요)
+  for (const e of enemies) {
+    e.acc = (e.acc || 0) + ENEMY_SPEED;
+    while (e.acc >= 1) {
+      e.acc -= 1;
+      if (enemyTurn(e)) return;
+    }
+  }
+}
+
+// ===================== 그리기 =====================
+function draw(now) {
+  const W = canvas.width, H = canvas.height;
+  ctx.save();
+  ctx.clearRect(0, 0, W, H);
+  if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 2, (Math.random() - 0.5) * shake * 2);
+
+  ctx.fillStyle = '#2a2e3f';
+  ctx.fillRect(-20, -20, W + 40, H + 40);
+
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const c = grid[y][x];
+      if (c === EMPTY) continue;
+      const px = x * CELL, py = y * CELL;
+      if (c === OWNED) {
+        const age = now - flash[y * COLS + x];
+        if (age < 0) {
+          // 아직 물결이 닿지 않은 칸은 선 색으로 잠깐 보여줌
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillRect(px, py, CELL, CELL);
+        } else {
+          ctx.fillStyle = '#4ade80';
+          ctx.fillRect(px, py, CELL, CELL);
+          if (age < 450) {
+            ctx.fillStyle = 'rgba(255,255,255,' + ((1 - age / 450) * 0.85).toFixed(3) + ')';
+            ctx.fillRect(px, py, CELL, CELL);
+          }
+        }
+      } else {
+        const p = 0.75 + 0.25 * Math.sin(now / 90 + x + y);
+        ctx.fillStyle = 'rgba(251,191,36,' + p.toFixed(3) + ')';
+        ctx.fillRect(px, py, CELL, CELL);
+      }
+    }
+  }
+
+  // 격자선 (은은하게)
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 0; x <= COLS; x++) { ctx.moveTo(x * CELL, 0); ctx.lineTo(x * CELL, H); }
+  for (let y = 0; y <= ROWS; y++) { ctx.moveTo(0, y * CELL); ctx.lineTo(W, y * CELL); }
+  ctx.stroke();
+
+  // 장애물 (빙글빙글 도는 빨간 별)
+  for (const e of enemies) {
+    const cx = (e.x + 0.5) * CELL, cy = (e.y + 0.5) * CELL;
+    const r = CELL * 0.8;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(now / 280);
+    ctx.shadowColor = '#f87171';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      const rad = (i % 2) ? r * 0.5 : r;
+      const px = Math.cos(a) * rad, py = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#fecaca';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 플레이어
+  if (!dead) {
+    ctx.save();
+    ctx.shadowColor = '#ffffff';
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(player.x * CELL + 2, player.y * CELL + 2, CELL - 4, CELL - 4);
+    ctx.restore();
+    ctx.strokeStyle = '#10131c';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(player.x * CELL + 2, player.y * CELL + 2, CELL - 4, CELL - 4);
+  }
+
+  // 파티클
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.max);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+
+  // 떠오르는 글자 (+점수, STAGE, CLEAR)
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const f of floats) {
+    ctx.globalAlpha = Math.min(1, (f.life / f.max) * 1.6);
+    ctx.font = 'bold ' + f.size + 'px "Segoe UI", "Malgun Gothic", sans-serif';
+    const fx = Math.max(40, Math.min(W - 40, f.x));
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(10,12,20,0.85)';
+    ctx.strokeText(f.text, fx, f.y);
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text, fx, f.y);
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+}
+
+// ===================== 루프 =====================
+function loop(t) {
+  const dt = Math.min(0.05, ((t - lastFrame) / 1000) || 0);
+  lastFrame = t;
+  if (running && !paused && t - lastTime >= STEP_MS) {
+    lastTime = t;
+    step();
+  }
+  updateEffects(dt);
+  draw(t);
+  requestAnimationFrame(loop);
+}
+
+// ===================== 입력 =====================
+function queueDir(d) {
+  const last = dirQueue.length ? dirQueue[dirQueue.length - 1] : dir;
+  if (d.x === last.x && d.y === last.y) return;
+  if (dirQueue.length < 2) dirQueue.push(d);
+}
+
+window.addEventListener('keydown', function (e) {
+  ensureAudio();
+  // 닉네임을 입력하는 중에는 게임 단축키(스페이스·M·방향키 등)가 끼어들지 않게 해요
+  const tag = e.target && e.target.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+    // 한글 입력 중 Enter(글자 확정)는 제출로 보지 않아요
+    if (tag === 'INPUT' && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && overlayOpen && !e.repeat) {
+      e.preventDefault();
+      btn1.click();
+    }
+    return;
+  }
+  const k = e.key.toLowerCase();
+  if (k === 'm') { toggleMute(); return; }
+
+  if (k === ' ' || k === 'enter') {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (overlayOpen) {
+      // 화면이 막 떴을 때 실수로 바로 눌러지는 것을 막아요 (일시정지 화면은 바로 가능)
+      if (paused || performance.now() - overlayShownAt > 500) btn1.click();
+    } else if (running && k === ' ') {
+      pauseGame();
+    }
+    return;
+  }
+
+  let d = null;
+  if (k === 'arrowup' || k === 'w') d = { x: 0, y: -1 };
+  else if (k === 'arrowdown' || k === 's') d = { x: 0, y: 1 };
+  else if (k === 'arrowleft' || k === 'a') d = { x: -1, y: 0 };
+  else if (k === 'arrowright' || k === 'd') d = { x: 1, y: 0 };
+  if (d) {
+    e.preventDefault();
+    if (running && !paused) queueDir(d);
+  }
+});
+
+// 모바일 스와이프: 손가락을 끌 때마다 방향 전환
+let touchStart = null;
+canvas.addEventListener('touchstart', function (e) {
+  ensureAudio();
+  const t = e.touches[0];
+  touchStart = { x: t.clientX, y: t.clientY };
+}, { passive: true });
+canvas.addEventListener('touchmove', function (e) {
+  if (!touchStart || !running || paused) return;
+  const t = e.touches[0];
+  const dx = t.clientX - touchStart.x;
+  const dy = t.clientY - touchStart.y;
+  if (Math.abs(dx) < 24 && Math.abs(dy) < 24) return;
+  if (Math.abs(dx) > Math.abs(dy)) queueDir({ x: dx > 0 ? 1 : -1, y: 0 });
+  else queueDir({ x: 0, y: dy > 0 ? 1 : -1 });
+  touchStart = { x: t.clientX, y: t.clientY };
+}, { passive: true });
+canvas.addEventListener('touchend', function () { touchStart = null; }, { passive: true });
+
+// ===================== 시작 =====================
+level = 1;
+initLevel();
+RankStore.load();
+buildCountrySelect();
+renderBoard();
+showOverlay(
+  'CLAIMZONE',
+  '내 땅 밖으로 나가 선을 그리고, 다시 내 땅으로 돌아오면<br>둘러싼 영역이 내 땅이 돼요.<br>' +
+  '목표 점령률을 채우면 다음 단계로 <b>자동으로</b> 넘어가요! (처음 <b>40%</b>, 갈수록 상승)<br>' +
+  '🔴 장애물이 내 선에 닿거나 나와 부딪히면 게임 오버 → <b>1단계부터</b> 다시 시작<br>' +
+  '장애물이 있는 쪽 땅은 둘러싸도 내 땅이 되지 않아요.<br>' +
+  '<b>스페이스바</b> 일시정지 · <b>M</b> 소리 on/off<br>' +
+  '점수가 <b>랭킹 TOP 50</b>에 들면 닉네임·국가를 등록할 수 있어요 (로그인 없음)',
+  '시작하기', startNewGame
+);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
